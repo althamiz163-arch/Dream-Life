@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Dream Life – Tahap 1d Kota Tertata</title>
+<meta name="claude:search" content="Dream Life: game pixel 2D top-down bertema simulasi kehidupan desa dengan gaya visual hangat musim gugur, karakter chibi, rumah berdetail dan pencahayaan malam. Mode landscape untuk ponsel dengan kontrol sentuh. Tahap 1b: kota fiktif luas dengan beberapa kawasan lokal dan belasan warga, interior rumah, warung dan balai desa, jam dan hari, uang RP, utang 10 minggu. Siap dibungkus menjadi APK dengan Capacitor.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>
+:root{--bg:#ece9f4;--fg:#1f1b2e;--muted:#6b6580;--btn:#fff6dcd9;--btn-fg:#4a3128;--btn-bd:#3b2a3a66;
+box-sizing:border-box;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d0c14;--fg:#ece9f8;--muted:#9a94b3;--btn:#f6e7c1d9;--btn-fg:#4a3128;--btn-bd:#00000066}}
+:root[data-theme="dark"]{--bg:#0d0c14;--fg:#ece9f8;--muted:#9a94b3;--btn:#f6e7c1d9;--btn-fg:#4a3128;--btn-bd:#00000066}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#hint{padding:8px 12px;text-align:center;color:var(--muted);font-size:12px}
+body.touch #hint{display:none}
+#stage{position:relative;flex:1;min-height:0;display:grid;place-items:center}
+canvas{display:block;background:#14121f;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;outline:none}
+#ctl{display:none}
+body.touch #ctl{display:block}
+#ctl{--u:clamp(46px,14vh,68px);opacity:.82}
+.pad,.act{position:absolute;bottom:14px;display:grid;gap:6px}
+.pad{left:14px;grid-template-columns:repeat(3,var(--u));grid-template-rows:repeat(3,var(--u))}
+.act{right:18px;grid-template-columns:calc(var(--u)*1.1) calc(var(--u)*1.45);grid-template-rows:calc(var(--u)*1.45);gap:12px;align-items:end}
+.b{border:2px solid var(--btn-bd);background:var(--btn);color:var(--btn-fg);border-radius:14px;font:700 18px system-ui,sans-serif;display:grid;place-items:center;touch-action:none;padding:0}
+.b.on{transform:scale(.94);filter:brightness(.8)}
+.b.a{border-radius:50%;font-size:26px}
+.b.bb{height:calc(var(--u)*1.1);border-radius:50%}
+body.dlg .pad,body.dlg .bb{opacity:0;pointer-events:none}
+#fs,#zm{display:none;position:absolute;top:8px;width:40px;height:40px;font-size:18px;opacity:.7}
+#fs{left:calc(50% - 46px)}
+#zm{left:calc(50% + 6px)}
+body.touch #fs,body.touch #zm{display:grid}
+#toast{display:none;position:absolute;left:50%;top:56px;transform:translateX(-50%);background:var(--btn);color:var(--btn-fg);border:2px solid var(--btn-bd);border-radius:12px;padding:8px 12px;font-size:12px;max-width:80%;text-align:center;z-index:4}
+#toast.show{display:block}
+#rot{display:none;position:fixed;inset:0;z-index:5;background:var(--bg);color:var(--fg);place-content:center;justify-items:center;gap:18px;text-align:center;padding:24px}
+@media (orientation:portrait){body.touch #rot{display:grid}}
+.ph{width:30px;height:52px;border:3px solid currentColor;border-radius:7px;animation:rot 2.4s ease-in-out infinite}
+@keyframes rot{0%,30%{transform:rotate(0)}65%,100%{transform:rotate(90deg)}}
+@media (prefers-reduced-motion:reduce){.ph{animation:none;transform:rotate(90deg)}}
+#rot p{margin:0;font-size:16px;max-width:240px}
+</style>
+</head>
+<body>
+<div id="hint">Panah atau WASD untuk bergerak, Spasi atau Z untuk bicara dan memakai pintu, Shift atau X untuk lari, V untuk zoom kamera, T untuk kontrol sentuh</div>
+<div id="stage">
+  <canvas id="game" tabindex="0"></canvas>
+  <div id="ctl">
+    <div class="pad">
+      <div class="b" data-act="up" style="grid-area:1/2">▲</div>
+      <div class="b" data-act="left" style="grid-area:2/1">◀</div>
+      <div class="b" data-act="right" style="grid-area:2/3">▶</div>
+      <div class="b" data-act="down" style="grid-area:3/2">▼</div>
+    </div>
+    <div class="act"><div class="b bb" data-act="b">B</div><div class="b a" data-act="a">A</div></div>
+  </div>
+  <button id="fs" class="b" aria-label="Layar penuh">⛶</button>
+  <button id="zm" class="b" aria-label="Zoom kamera">±</button>
+  <div id="toast" role="status"></div>
+</div>
+<div id="rot"><div class="ph"></div><p>Putar ponsel ke mode landscape untuk bermain</p></div>
+<script>
+'use strict';
+/* DREAM LIFE – Tahap 1b: Kota Sejahtera diperluas
+   Layar logis menyesuaikan layar (tinggi sekitar 180, lebar mengikuti rasio), tile 16px. Semua grafik digambar lewat kode (tanpa file gambar),
+   jadi mudah dibungkus ke APK. Struktur: Config > Util > Sfx/Save > Input > Gfx > Karakter > Rumah/Pohon
+   > Dunia > Scenes > Loop.
+
+   Ekspor APK (Capacitor):
+   1) npm i @capacitor/core @capacitor/cli @capacitor/android
+   2) taruh file ini sebagai www/index.html, lalu: npx cap init
+   3) npx cap add android  ->  npx cap sync
+   4) buka android/ di Android Studio, Build > Build APK
+   Kunci landscape: android:screenOrientation="sensorLandscape" pada activity di AndroidManifest.xml. */
+
+// ---------- Config ----------
+let W = 320, H = 180; // ukuran logis berubah mengikuti layar (lihat fit)
+const T = 16, STEP = 1000 / 60, MW = 96, MH = 64, WEEKS = 10; // peta kota 1536 x 1024 px
+const OL = '#3b2a3a', SHOE = '#4a2f2a', TB = '#8b5a3c', INK = '#4a3128';
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false;
+let FT = 0;
+
+// ---------- Util ----------
+const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pad2 = n => String(n).padStart(2, '0');
+function wrap(s, n) {
+  const out = []; let c = '';
+  for (const w of s.split(' ')) { if ((c + ' ' + w).trim().length > n) { out.push(c); c = w; } else c = (c + ' ' + w).trim(); }
+  if (c) out.push(c); return out;
+}
+
+// ---------- Sfx & Save ----------
+const Sfx = {
+  ac: null,
+  unlock() { try { this.ac = this.ac || new (window.AudioContext || window.webkitAudioContext)(); if (this.ac.state === 'suspended') this.ac.resume(); } catch (e) {} },
+  beep(f = 660, d = .08, type = 'square', v = .05) {
+    if (!this.ac) return;
+    try {
+      const n = this.ac.currentTime, o = this.ac.createOscillator(), g = this.ac.createGain();
+      o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(.0001, n + d);
+      o.connect(g).connect(this.ac.destination); o.start(n); o.stop(n + d);
+    } catch (e) {}
+  }
+};
+const Save = {
+  get(k, d) { try { const v = localStorage.getItem('gp:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('gp:' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+// ---------- Input ----------
+const Input = {
+  down: {}, prev: {},
+  map: { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'a', KeyZ: 'a', Enter: 'a', ShiftLeft: 'b', ShiftRight: 'b', KeyX: 'b' },
+  held(k) { return !!this.down[k]; },
+  pressed(k) { return !!this.down[k] && !this.prev[k]; },
+  endTick() { this.prev = { ...this.down }; },
+  init() {
+    addEventListener('keydown', e => {
+      const k = this.map[e.code];
+      if (k) { this.down[k] = true; e.preventDefault(); Sfx.unlock(); }
+      if (e.code === 'KeyT') document.body.classList.toggle('touch');
+      if (e.code === 'KeyV') cycleZoom();
+    });
+    addEventListener('keyup', e => { const k = this.map[e.code]; if (k) this.down[k] = false; });
+    addEventListener('blur', () => { this.down = {}; });
+    document.querySelectorAll('[data-act]').forEach(el => {
+      const on = v => e => { e.preventDefault(); this.down[el.dataset.act] = v; el.classList.toggle('on', v); if (v) Sfx.unlock(); };
+      el.addEventListener('pointerdown', on(true));
+      ['pointerup', 'pointercancel'].forEach(n => el.addEventListener(n, on(false)));
+    });
+    cv.addEventListener('pointerdown', () => { cv.focus(); this.down.a = true; Sfx.unlock(); });
+    cv.addEventListener('pointerup', () => { this.down.a = false; });
+    addEventListener('contextmenu', e => e.preventDefault());
+  }
+};
+
+// ---------- Gfx dasar ----------
+const mk = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; if (fn) fn(g); return c; };
+const R = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const Rc = (x, y, w, h, c) => R(ctx, x, y, w, h, c);
+function disc(g, cx, cy, r, c) {
+  g.fillStyle = c;
+  for (let y = -r; y <= r; y++) { const w = Math.floor(Math.sqrt(r * r + r * .5 - y * y)); g.fillRect(cx - w, cy + y, w * 2 + 1, 1); }
+}
+function outline(c) { // garis tepi gelap 1px, khas sprite berdetail
+  const m = mk(c.width, c.height, k => { k.drawImage(c, 0, 0); k.globalCompositeOperation = 'source-in'; k.fillStyle = OL; k.fillRect(0, 0, c.width, c.height); });
+  return mk(c.width + 2, c.height + 2, g => { for (const [x, y] of [[0, 1], [2, 1], [1, 0], [1, 2]]) g.drawImage(m, x, y); g.drawImage(c, 1, 1); });
+}
+function spr(img, x, y, flip) {
+  x = Math.round(x); y = Math.round(y);
+  if (flip) { ctx.save(); ctx.translate(x + img.width, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore(); }
+  else ctx.drawImage(img, x, y);
+}
+// Font 3x5: 15 bit per huruf, baris demi baris dari kiri atas.
+const FONT = {
+  '0': 0x7B6F, '1': 0x2C97, '2': 0x73E7, '3': 0x73CF, '4': 0x5BC9, '5': 0x79CF, '6': 0x79EF, '7': 0x7249, '8': 0x7BEF, '9': 0x7BCF,
+  A: 0x2BED, B: 0x6BAE, C: 0x3923, D: 0x6B6E, E: 0x79E7, F: 0x79E4, G: 0x796F, H: 0x5BED, I: 0x7497, J: 0x126A, K: 0x5BAD, L: 0x4927, M: 0x5FED,
+  N: 0x6B6D, O: 0x7B6F, P: 0x7BE4, Q: 0x2B7B, R: 0x7BF5, S: 0x79CF, T: 0x7492, U: 0x5B6F, V: 0x5B6A, W: 0x5BFD, X: 0x5AAD, Y: 0x5A92, Z: 0x72A7,
+  '.': 0x0002, ',': 0x0014, '!': 0x2482, '?': 0x7282, '-': 0x01C0, ':': 0x0410, '/': 0x12A4, '+': 0x05D0
+};
+function txt(s, x, y, sc = 1, col = '#fff3d6', center = false, sh = OL) {
+  s = String(s).toUpperCase();
+  if (center) x = Math.floor((W - (s.length * 4 * sc - sc)) / 2);
+  x = Math.round(x); y = Math.round(y);
+  const o = Math.ceil(sc / 3);
+  for (const [d, c] of sh ? [[o, sh], [0, col]] : [[0, col]]) {
+    ctx.fillStyle = c; let px = x + d;
+    for (const ch of s) {
+      const b = FONT[ch];
+      if (b) for (let i = 0; i < 15; i++) if (b >> (14 - i) & 1) ctx.fillRect(px + (i % 3) * sc, y + d + Math.floor(i / 3) * sc, sc, sc);
+      px += 4 * sc;
+    }
+  }
+}
+function panel(x, y, w, h, bg = '#f6e7c1') { // panel krem berpinggir cokelat, ala UI cozy
+  Rc(x + 1, y, w - 2, h, OL); Rc(x, y + 1, w, h - 2, OL);
+  Rc(x + 1, y + 1, w - 2, h - 2, bg); Rc(x + 2, y + 2, w - 4, 1, '#fff8e0'); Rc(x + 2, y + h - 3, w - 4, 1, '#e3cf9f');
+}
+
+// ---------- Karakter chibi (kepala besar, 16x24) ----------
+const LOOKS = {
+  player: { skin: '#f3c7a0', hair: '#6b3f26', shirt: '#3fa7a0', shirtL: '#62c6bd', pants: '#5a4a7a', style: 'short' },
+  sari: { skin: '#e8b48a', hair: '#3b2a3a', shirt: '#d9627a', shirtL: '#ee8798', pants: '#8a4a5a', style: 'scarf', scarf: '#8f3a5a', dress: 1, apron: 1 },
+  ujang: { skin: '#d9a070', hair: '#3b2a3a', shirt: '#5f9a4f', shirtL: '#7fbb6a', pants: '#6b4a35', style: 'peci', stache: 1 },
+  dewi: { skin: '#f0c09a', hair: '#c04a7a', shirt: '#6fbf73', shirtL: '#8fd98f', pants: '#8a6a4a', style: 'long', dress: 1 },
+  asep: { skin: '#c98f62', hair: '#3b2a3a', shirt: '#e0a040', shirtL: '#f2c25c', pants: '#3f6a8a', style: 'caping' },
+  ijah: { skin: '#e6b894', hair: '#d4d4de', shirt: '#8a6fb0', shirtL: '#a58bcb', pants: '#6a4a7a', style: 'bun', dress: 1 },
+  dodi: { skin: '#f0c09a', hair: '#2a2a3a', shirt: '#d9534f', shirtL: '#ee7a74', pants: '#3f6a8a', style: 'short' },
+  ujo: { skin: '#c98f62', hair: '#3b2a3a', shirt: '#b07a52', shirtL: '#c9956a', pants: '#4a5a6a', style: 'short', stache: 1 },
+  ibu: { skin: '#e8b48a', hair: '#3b2a3a', shirt: '#e0a040', shirtL: '#f2c25c', pants: '#8a4a5a', style: 'bun', dress: 1, apron: 1 },
+  rina: { skin: '#f0c09a', hair: '#7a3a2a', shirt: '#4aa0c8', shirtL: '#6cc0e0', pants: '#4a5a6a', style: 'bun', apron: 1 },
+  bapak: { skin: '#d9a070', hair: '#8a8a8a', shirt: '#6a8ab0', shirtL: '#8aaad0', pants: '#5a4a3a', style: 'short' },
+  lurah: { skin: '#d9a070', hair: '#5a5a5a', shirt: '#e6e0d0', shirtL: '#fff3d6', pants: '#2f3f6f', style: 'peci', stache: 1 },
+  rini: { skin: '#e8b48a', hair: '#3b2a3a', shirt: '#e6e0d0', shirtL: '#fff3d6', pants: '#3f7a8a', style: 'scarf', scarf: '#3f7a8a', dress: 1 }
+};
+function charImg(L, dir, f) {
+  return outline(mk(16, 24, g => {
+    const s = L.skin, h = L.hair, E = '#2b1d2e', PK = '#f2929a';
+    if (dir === 's') {
+      if (f) { R(g, 4, 18, 3, 3, L.pants); R(g, 3, 21, 4, 2, SHOE); R(g, 9, 18, 3, 3, L.pants); R(g, 9, 21, 5, 2, SHOE); }
+      else { R(g, 6, 18, 4, 3, L.pants); R(g, 5, 21, 6, 2, SHOE); }
+    } else {
+      R(g, 5, 18, 3, f ? 2 : 3, L.pants); R(g, 5, f ? 20 : 21, 3, 2, SHOE);
+      R(g, 8, 18, 3, 3, L.pants); R(g, 8, 21, 3, 2, SHOE);
+    }
+    if (L.dress) R(g, 3, 17, 10, 4, L.shirt);
+    R(g, 4, 11, 8, 7, L.shirt); R(g, 4, 11, 8, 1, L.shirtL);
+    if (!L.dress) R(g, 4, 17, 8, 1, '#5a3a2e');
+    if (L.apron && dir !== 'u') R(g, 5, 14, 6, 4, '#f6e7c1');
+    if (dir === 's') { R(g, 6, 12, 4, 5, L.shirtL); R(g, 6, 16, 4, 2, s); }
+    else { const a = f ? 1 : 0; R(g, 3, 12 - a, 2, 5, L.shirt); R(g, 3, 16 - a, 2, 2, s); R(g, 11, 12 + a, 2, 5, L.shirt); R(g, 11, 16 + a, 2, 2, s); }
+    R(g, 5, 3, 6, 1, s); R(g, 4, 4, 8, 1, s); R(g, 3, 5, 10, 5, s); R(g, 4, 10, 8, 1, s);
+    const sc = L.scarf;
+    if (dir === 'd') {
+      if (sc) { R(g, 4, 1, 8, 1, sc); R(g, 3, 2, 10, 3, sc); R(g, 3, 5, 2, 6, sc); R(g, 11, 5, 2, 6, sc); R(g, 4, 11, 8, 2, sc); R(g, 5, 5, 6, 1, sc); }
+      else { R(g, 5, 1, 6, 1, h); R(g, 4, 2, 8, 1, h); R(g, 3, 3, 10, 2, h); R(g, 3, 5, 2, 3, h); R(g, 11, 5, 2, 3, h); R(g, 5, 5, 2, 1, h); R(g, 9, 5, 2, 1, h); }
+      R(g, 5, 7, 2, 2, E); R(g, 9, 7, 2, 2, E); R(g, 5, 7, 1, 1, '#fff'); R(g, 9, 7, 1, 1, '#fff');
+      R(g, 4, 9, 1, 1, PK); R(g, 11, 9, 1, 1, PK);
+      if (L.stache) R(g, 5, 9, 6, 1, h); else R(g, 7, 9, 2, 1, '#b2554f');
+    } else if (dir === 'u') {
+      const c = sc || h;
+      R(g, 5, 1, 6, 1, c); R(g, 4, 2, 8, 1, c); R(g, 3, 3, 10, 7, c); R(g, 4, 10, 8, 1, c);
+      if (sc) R(g, 3, 10, 10, 3, sc);
+    } else {
+      if (sc) { R(g, 4, 1, 8, 1, sc); R(g, 3, 2, 9, 3, sc); R(g, 3, 5, 6, 8, sc); R(g, 8, 5, 4, 1, sc); }
+      else { R(g, 5, 1, 6, 1, h); R(g, 4, 2, 8, 1, h); R(g, 3, 3, 10, 2, h); R(g, 3, 5, 5, 5, h); R(g, 8, 5, 4, 1, h); }
+      R(g, 10, 7, 1, 2, E); R(g, 13, 8, 1, 1, s); R(g, 11, 9, 1, 1, PK);
+      if (L.stache) R(g, 11, 9, 2, 1, h);
+    }
+    if (L.style === 'peci') { R(g, 4, 0, 8, 3, '#2b2b3a'); R(g, 4, 2, 8, 1, '#555a6a'); }
+    if (L.style === 'long') { if (dir === 'd') { R(g, 2, 5, 2, 9, h); R(g, 12, 5, 2, 9, h); } else if (dir === 'u') R(g, 3, 10, 10, 5, h); else R(g, 3, 10, 5, 5, h); }
+    if (L.style === 'bun') R(g, 6, 0, 4, 2, h);
+    if (L.style === 'caping') { R(g, 5, 0, 6, 1, '#e6c35a'); R(g, 4, 1, 8, 1, '#e6c35a'); R(g, 1, 2, 14, 2, '#d9b24a'); R(g, 2, 4, 12, 1, '#b8902f'); }
+  }));
+}
+const CH = {};
+for (const k in LOOKS) { CH[k] = {}; for (const d of ['d', 'u', 's']) CH[k][d] = [charImg(LOOKS[k], d, 0), charImg(LOOKS[k], d, 1)]; }
+function drawChar(key, fx, fy, dir, flip, f, dy = 0) {
+  Rc(Math.round(fx) - 6, Math.round(fy) - 2, 12, 2, 'rgba(60,30,50,.28)'); Rc(Math.round(fx) - 4, Math.round(fy) - 3, 8, 1, 'rgba(60,30,50,.2)');
+  spr(CH[key][dir][f], fx - 9, fy - 24 + dy, flip);
+}
+
+// ---------- Rumah, pohon, properti ----------
+const BUILD = [
+  { bx: 3, by: 8, name: 'RUMAH', P: ['#c8553d', '#8f3a34', '#e8794f', '#f1dfb6', '#dcc796'] },
+  { bx: 10, by: 8, name: 'WARUNG', P: ['#4a8fb0', '#2f6283', '#7cc0dc', '#f6e7c1', '#e0cd9f'] },
+  { bx: 24, by: 8, name: 'BALAI', P: ['#d89a3a', '#a56b25', '#f2c25c', '#ead3a0', '#d3ba85'] }
+];
+function houseImg(P, night) {
+  const [rc, rd, rl, wc, wd] = P;
+  return outline(mk(96, 80, g => {
+    R(g, 6, 40, 84, 36, wc); R(g, 84, 40, 6, 36, wd);
+    R(g, 6, 68, 84, 8, '#a39688'); R(g, 6, 68, 84, 1, '#c5b9a8');
+    for (let i = 14; i < 90; i += 11) R(g, i, 69, 1, 7, '#857868');
+    R(g, 6, 40, 4, 36, TB); R(g, 86, 40, 4, 36, TB); R(g, 6, 40, 84, 3, TB); R(g, 6, 43, 84, 3, 'rgba(0,0,0,.16)');
+    for (const x of [16, 64]) {
+      R(g, x - 2, 46, 20, 18, TB); R(g, x, 48, 16, 14, night ? '#ffd97a' : '#8fd0ee');
+      if (night) R(g, x, 48, 16, 3, '#ffe9a8'); else R(g, x + 2, 50, 5, 1, '#d8f2ff');
+      R(g, x + 7, 48, 2, 14, TB); R(g, x, 54, 16, 2, TB); R(g, x - 3, 62, 22, 3, '#b07a52'); R(g, x - 1, 65, 18, 3, TB);
+      for (let i = 0; i < 6; i++) { R(g, x + i * 3, 63, 2, 2, ['#f08aa8', '#fff3d6', '#ffd25a'][i % 3]); R(g, x + i * 3, 65, 2, 1, '#5fae55'); }
+    }
+    R(g, 41, 50, 14, 26, '#6b4430'); R(g, 42, 52, 12, 24, '#a8683c'); R(g, 46, 52, 1, 24, '#8f5430'); R(g, 50, 52, 1, 24, '#8f5430');
+    R(g, 51, 64, 2, 2, '#ffd25a'); R(g, 38, 74, 20, 3, '#b9ad9c');
+    for (let y = 6; y <= 40; y++) {
+      const j = y - 6, hw = Math.round(24 + j / 34 * 24), x0 = 48 - hw, w = hw * 2, band = j % 5 === 4;
+      R(g, x0, y, w, 1, band ? rd : rc);
+      if (!band) { const off = (Math.floor(j / 5) % 2) * 4; for (let x = x0 + off; x < x0 + w; x += 8) R(g, x, y, 1, 1, rd); }
+      if (j < 2) R(g, x0, y, w, 1, rl);
+    }
+    R(g, 0, 38, 96, 3, rd); R(g, 0, 38, 96, 1, rl);
+    R(g, 58, 6, 10, 16, '#b5593f'); R(g, 58, 10, 10, 1, '#8b4332'); R(g, 58, 15, 10, 1, '#8b4332'); R(g, 56, 4, 14, 3, '#6b3a30');
+    R(g, 30, 28, 36, 11, TB); R(g, 31, 29, 34, 9, '#c98a4e');
+  }));
+}
+for (const b of BUILD) b.img = { d: houseImg(b.P, false), n: houseImg(b.P, true) };
+function treeImg(p, seed) {
+  const r = rng(seed), [d, m, l] = p;
+  return outline(mk(34, 46, g => {
+    R(g, 15, 30, 5, 14, '#8a5a3c'); R(g, 15, 30, 2, 14, '#a8703f'); R(g, 13, 42, 9, 2, '#6b4430');
+    disc(g, 17, 17, 14, d); disc(g, 10, 22, 8, d); disc(g, 24, 22, 8, d);
+    disc(g, 17, 14, 12, m); disc(g, 10, 19, 6, m); disc(g, 24, 19, 6, m);
+    disc(g, 13, 10, 6, l); disc(g, 8, 16, 3, l); disc(g, 22, 9, 3, l);
+    for (let i = 0; i < 30; i++) { const x = 6 + Math.floor(r() * 22), y = 6 + Math.floor(r() * 20); if ((x - 17) ** 2 + (y - 17) ** 2 < 130) R(g, x, y, 2, 1, r() < .5 ? d : l); }
+  }));
+}
+const TREES = [['#b8532f', '#e8893a', '#f6c15a'], ['#8f3a34', '#c8553d', '#ef8a5a'], ['#c8872f', '#f2b84b', '#ffe08a'], ['#3f8a4a', '#5fae55', '#9cd46a']].map((p, i) => treeImg(p, i + 1));
+const BUSH = outline(mk(20, 14, g => {
+  disc(g, 10, 8, 6, '#3f8a4a'); disc(g, 5, 9, 4, '#3f8a4a'); disc(g, 15, 9, 4, '#3f8a4a');
+  disc(g, 10, 6, 5, '#5fae55'); disc(g, 6, 8, 3, '#5fae55'); disc(g, 14, 8, 3, '#5fae55');
+  R(g, 8, 3, 3, 2, '#9cd46a'); R(g, 4, 6, 2, 1, '#9cd46a'); R(g, 13, 5, 1, 1, '#f08aa8'); R(g, 7, 8, 1, 1, '#f08aa8'); R(g, 12, 9, 1, 1, '#f08aa8');
+}));
+const LAMP = outline(mk(10, 30, g => { R(g, 4, 10, 2, 18, '#4a3a4a'); R(g, 2, 27, 6, 3, '#4a3a4a'); R(g, 1, 0, 8, 2, '#4a3a4a'); R(g, 2, 2, 6, 8, '#ffd97a'); R(g, 2, 2, 6, 2, '#fff1b8'); R(g, 4, 2, 1, 8, '#c9a24a'); }));
+const BARREL = outline(mk(12, 14, g => { R(g, 1, 1, 10, 12, '#a8683c'); R(g, 0, 3, 12, 8, '#a8683c'); R(g, 1, 3, 10, 1, '#6b4430'); R(g, 1, 10, 10, 1, '#6b4430'); R(g, 2, 0, 8, 2, '#c98a4e'); R(g, 3, 5, 1, 5, '#c98a4e'); }));
+const CRATE = outline(mk(14, 13, g => { R(g, 0, 0, 14, 13, '#c98a4e'); R(g, 0, 0, 14, 2, '#e0a868'); R(g, 6, 2, 2, 11, '#a8683c'); R(g, 0, 6, 14, 2, '#a8683c'); R(g, 0, 12, 14, 1, '#8f5430'); }));
+
+// ---------- Tanah (dibake sekali) ----------
+function drawGrass(g, x, y, r) {
+  const n = k => Math.floor(r() * k);
+  R(g, x, y, T, T, '#76b955');
+  for (let i = 0; i < 9; i++) R(g, x + n(14), y + n(15), 2, 1, '#62a64c');
+  for (let i = 0; i < 6; i++) R(g, x + n(15), y + n(15), 1, 1, '#8dcc63');
+  if (r() < .4) { const a = x + 2 + n(11), b = y + 3 + n(10); R(g, a, b, 1, 1, '#4b8c42'); R(g, a + 2, b, 1, 1, '#4b8c42'); R(g, a + 1, b + 1, 1, 1, '#4b8c42'); }
+  if (r() < .1) { const a = x + 3 + n(10), b = y + 3 + n(10), c = ['#f08aa8', '#fff3d6', '#ffd25a', '#8fb5ff'][n(4)]; R(g, a, b - 1, 1, 1, c); R(g, a - 1, b, 3, 1, c); R(g, a, b + 1, 1, 1, c); R(g, a, b, 1, 1, '#ffe08a'); }
+}
+function drawDirt(g, x, y, r) {
+  const n = k => Math.floor(r() * k);
+  R(g, x, y, T, T, '#e0b26f');
+  for (let i = 0; i < 8; i++) R(g, x + n(14), y + n(15), 2, 1, '#cf9a58');
+  for (let i = 0; i < 3; i++) { const a = x + n(13), b = y + n(13); R(g, a, b, 2, 2, '#f0cf94'); R(g, a + 1, b + 1, 1, 1, '#c79456'); }
+}
+const TG = mk(T, T, g => drawGrass(g, 0, 0, rng(9))), TD = mk(T, T, g => drawDirt(g, 0, 0, rng(4)));
+function bakeGround(road) {
+  const r = rng(3), at = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH && road[y * MW + x];
+  return mk(MW * T, MH * T, g => {
+    for (let ty = 0; ty < MH; ty++) for (let tx = 0; tx < MW; tx++) (road[ty * MW + tx] ? drawDirt : drawGrass)(g, tx * T, ty * T, r);
+    for (let ty = 0; ty < MH; ty++) for (let tx = 0; tx < MW; tx++) {
+      if (!road[ty * MW + tx]) continue;
+      const x = tx * T, y = ty * T;
+      for (let i = 0; i < T; i++) {
+        const d = () => 1 + (r() < .35 ? 1 : 0), c = '#b9803f';
+        if (!at(tx, ty - 1)) R(g, x + i, y, 1, d(), c);
+        if (!at(tx, ty + 1)) { const k = d(); R(g, x + i, y + T - k, 1, k, c); }
+        if (!at(tx - 1, ty)) R(g, x, y + i, d(), 1, c);
+        if (!at(tx + 1, ty)) { const k = d(); R(g, x + T - k, y + i, k, 1, c); }
+      }
+    }
+  });
+}
+
+// ---------- Dunia ----------
+const NPCS = [
+  // di luar (loc: 'out'); w = berjalan bolak-balik di jalan
+  { k: 'sari', name: 'BU SARI', loc: 'out', x: 208, y: 226, lines: ['Selamat pagi! Warung buka sampai jam 22.', 'Kalau butuh uang, coba kerja di warung.'] },
+  { k: 'ujang', name: 'PAK UJANG', loc: 'out', x: 410, y: 236, lines: ['Utang keluargamu harus lunas dalam 10 minggu.', 'Bayar di balai desa, ya.'] },
+  { k: 'dewi', name: 'DEWI', loc: 'out', x: 180, y: 222, w: { a: 110, b: 270, sp: .25 }, lines: ['Halo, aku Dewi! Bunga di desa ini mekar sepanjang tahun.', 'Kalau capek, mampir saja ke warung.'] },
+  { k: 'asep', name: 'KANG ASEP', loc: 'out', x: 322, y: 300, lines: ['Aku baru pulang dari sawah. Panennya bagus sekali!', 'Kerja keras pasti ada hasilnya.'] },
+  { k: 'ijah', name: 'NENEK IJAH', loc: 'out', x: 64, y: 248, lines: ['Dulu desa ini sepi. Sekarang makin ramai.', 'Jangan lupa makan, ya. Jangan kerja sampai larut malam.'] },
+  { k: 'dodi', name: 'DODI', loc: 'out', x: 400, y: 222, w: { a: 330, b: 540, sp: .55 }, lines: ['Kak, ayo main kejar-kejaran!', 'Eh, kakak sibuk ya? Ya sudah deh.'] },
+  { k: 'ujo', name: 'MANG UJO', loc: 'out', x: 566, y: 238, lines: ['Aku sedang membuat bangku untuk balai desa.', 'Kalau ada kayu bekas, kasih ke aku, ya.'] },
+  // di dalam rumah
+  { k: 'ibu', name: 'IBU', loc: 'RUMAH', x: 216, y: 92, lines: ['Sudah bangun, Nak? Sarapan dulu sebelum kerja.', 'Ibu selalu berdoa supaya utang kita cepat lunas.'] },
+  // di dalam warung
+  { k: 'rina', name: 'MBAK RINA', loc: 'WARUNG', x: 128, y: 60, lines: ['Selamat datang! Mau ikut shift hari ini?', 'Meja kasir ada di depanku. Tinggal bilang saja.'] },
+  { k: 'bapak', name: 'PAK HARTO', loc: 'WARUNG', x: 176, y: 104, lines: ['Masakan Bu Sari enak sekali!', 'Aku langganan di sini setiap pagi.'] },
+  // di dalam balai desa
+  { k: 'lurah', name: 'PAK LURAH', loc: 'BALAI', x: 160, y: 60, lines: ['Selamat datang di balai desa.', 'Utang keluargamu bisa dicicil di meja ini.'] },
+  { k: 'rini', name: 'BU RINI', loc: 'BALAI', x: 64, y: 84, lines: ['Aku sekretaris desa. Semua catatan ada padaku.', 'Catatan utang keluargamu rapi, kok.'] }
+];
+const LAMPS = [[140, 254], [212, 254], [380, 254], [470, 254]];
+const LC = mk(W, H);
+const LV = Array.from({ length: 14 }, (_, i) => ({ x: (i * 47) % W, y: (i * 31) % H, s: .3 + (i % 4) * .12, c: ['#e8893a', '#c8553d', '#f2b84b'][i % 3] }));
+function leaves() { for (const l of LV) { l.y += l.s; l.x += Math.sin((FT + l.y * 3) / 30) * .5 + .25; if (l.y > H) l.y = -4; if (l.x > W) l.x = -4; Rc(Math.round(l.x), Math.round(l.y), 2, 2, l.c); } }
+
+// ---------- Interior ----------
+const WD = '#a8683c', WL = '#c98a4e', WK = '#6b4430';
+const fur = (w, h, fn) => outline(mk(w, h, fn));
+const IMG = {
+  bed: fur(30, 40, g => {
+    R(g, 0, 0, 30, 40, WK); R(g, 1, 1, 28, 38, WD); R(g, 3, 5, 24, 31, '#f6e7c1'); R(g, 5, 7, 20, 8, '#fff'); R(g, 5, 14, 20, 1, '#e0d8c8');
+    R(g, 3, 17, 24, 19, '#4a8fb0'); for (let y = 21; y < 36; y += 4) R(g, 3, y, 24, 1, '#7cc0dc'); R(g, 3, 17, 24, 2, '#2f6283'); R(g, 0, 36, 30, 4, WK);
+  }),
+  wardrobe: fur(30, 44, g => { R(g, 0, 0, 30, 44, WK); R(g, 1, 1, 28, 42, WD); R(g, 2, 3, 12, 38, WL); R(g, 16, 3, 12, 38, WL); R(g, 14, 3, 2, 38, WK); R(g, 11, 22, 2, 3, '#ffd25a'); R(g, 17, 22, 2, 3, '#ffd25a'); R(g, 0, 0, 30, 2, '#8f5430'); }),
+  table: fur(34, 24, g => { R(g, 2, 8, 30, 12, WK); R(g, 2, 2, 30, 8, WL); R(g, 2, 2, 30, 1, '#e0a868'); R(g, 4, 10, 3, 13, WK); R(g, 27, 10, 3, 13, WK); R(g, 8, 3, 6, 4, '#fff3d6'); R(g, 20, 3, 6, 4, '#fff3d6'); R(g, 10, 4, 2, 2, '#e8553d'); R(g, 22, 4, 2, 2, '#5fae55'); }),
+  chair: fur(12, 16, g => { R(g, 1, 0, 10, 7, WD); R(g, 1, 0, 10, 2, WL); R(g, 1, 7, 10, 3, WL); R(g, 2, 10, 2, 5, WK); R(g, 8, 10, 2, 5, WK); }),
+  stove: fur(48, 34, g => { R(g, 0, 10, 48, 24, '#8a8a9a'); R(g, 0, 10, 48, 3, '#c9c9d6'); R(g, 2, 14, 20, 18, '#6a6a7a'); R(g, 24, 14, 22, 18, '#6a6a7a'); R(g, 5, 18, 14, 8, OL); R(g, 28, 2, 14, 9, '#4a4a5a'); R(g, 26, 3, 2, 3, '#4a4a5a'); R(g, 42, 3, 2, 3, '#4a4a5a'); R(g, 29, 1, 12, 2, '#c9c9d6'); }),
+  plant: fur(14, 22, g => { disc(g, 7, 8, 6, '#3f8a4a'); disc(g, 7, 6, 4, '#5fae55'); R(g, 3, 14, 8, 7, '#b5593f'); R(g, 3, 14, 8, 2, '#d9704f'); })
+};
+const counterImg = w => fur(w, 30, g => {
+  R(g, 0, 8, w, 22, WK); R(g, 0, 10, w, 20, WD); for (let x = 8; x < w; x += 16) R(g, x, 12, 1, 16, WK);
+  R(g, 0, 0, w, 10, WL); R(g, 0, 0, w, 2, '#e0a868'); R(g, 0, 9, w, 1, WK);
+  R(g, 8, 1, 10, 7, '#4a5a6a'); R(g, 10, 2, 6, 2, '#9cd46a'); R(g, 10, 5, 6, 1, '#c9c9d6');
+  [['#e8553d', 0], ['#ffd25a', 10], ['#5fae55', 20]].forEach(([c, o]) => { R(g, w - 38 + o, 2, 7, 7, c); R(g, w - 38 + o, 2, 7, 2, '#fff3d6'); });
+});
+const deskImg = w => fur(w, 28, g => {
+  R(g, 0, 8, w, 20, WK); R(g, 0, 10, w, 18, '#8f5430'); for (let x = 8; x < w; x += 14) R(g, x, 12, 1, 14, WK);
+  R(g, 0, 0, w, 10, WD); R(g, 0, 0, w, 2, WL); R(g, 8, 2, 12, 6, '#fff3d6'); R(g, w - 30, 2, 9, 6, '#e8d5b0'); R(g, w - 14, 3, 3, 5, '#2b2b3a'); R(g, w / 2 - 4, 14, 8, 8, '#ffd25a'); R(g, w / 2 - 2, 16, 4, 4, '#c9a24a');
+});
+const benchImg = w => fur(w, 16, g => { R(g, 0, 0, w, 6, WL); R(g, 0, 0, w, 1, '#e0a868'); R(g, 0, 6, w, 2, WD); R(g, 2, 8, 3, 7, WK); R(g, w - 5, 8, 3, 7, WK); });
+const BENCH = benchImg(44);
+
+function winDeco(g, x, y, n) {
+  R(g, x - 2, y - 2, 26, 28, TB); R(g, x, y, 22, 24, n ? '#1f2450' : '#8fd0ee');
+  if (n) { for (const [a, b] of [[4, 5], [14, 9], [8, 17], [17, 18]]) R(g, x + a, y + b, 1, 1, '#fff3d6'); R(g, x + 15, y + 3, 4, 4, '#f6e7c1'); }
+  else { R(g, x + 3, y + 4, 8, 3, '#fff'); R(g, x + 5, y + 3, 5, 2, '#fff'); R(g, x + 12, y + 15, 7, 3, '#fff'); }
+  R(g, x + 10, y, 2, 24, TB); R(g, x, y + 11, 22, 2, TB); R(g, x - 3, y + 24, 28, 3, '#b07a52');
+  R(g, x - 2, y - 2, 5, 26, '#c8553d'); R(g, x + 19, y - 2, 5, 26, '#c8553d'); R(g, x + 1, y - 2, 2, 26, '#e8794f'); R(g, x + 20, y - 2, 2, 26, '#e8794f');
+}
+function frameDeco(g, x, y) { R(g, x, y, 18, 14, TB); R(g, x + 1, y + 1, 16, 12, '#8fd0ee'); R(g, x + 1, y + 8, 16, 5, '#76b955'); R(g, x + 10, y + 3, 3, 3, '#ffd25a'); }
+function shelfDeco(g, x, y, w) {
+  R(g, x, y, w, 3, WD); R(g, x, y, w, 1, WL);
+  for (let i = 0; i + 9 < w; i += 9) { const c = ['#e8553d', '#ffd25a', '#5fae55', '#4a8fb0', '#f08aa8'][(i / 9 | 0) % 5]; R(g, x + 3 + i, y - 8, 7, 8, c); R(g, x + 3 + i, y - 8, 7, 2, '#fff3d6'); }
+}
+function flagDeco(g, x, y) { R(g, x, y, 2, 32, '#c9a24a'); R(g, x + 2, y + 1, 26, 8, '#d62f3a'); R(g, x + 2, y + 9, 26, 8, '#fff3d6'); R(g, x + 2, y + 17, 26, 1, '#c9c0a8'); }
+function boardDeco(g, x, y) {
+  R(g, x, y, 40, 26, TB); R(g, x + 2, y + 2, 36, 22, WL); R(g, x + 5, y + 5, 10, 8, '#fff3d6'); R(g, x + 19, y + 4, 9, 10, '#ffe08a'); R(g, x + 30, y + 8, 6, 8, '#fff3d6'); R(g, x + 8, y + 15, 12, 6, '#fff3d6');
+  for (const [a, b] of [[9, 5], [23, 4], [32, 8], [13, 15]]) R(g, x + a, y + b, 1, 1, '#d62f3a');
+}
+function rug(g, x, y, w, h, c1, c2) { R(g, x, y, w, h, c1); R(g, x + 2, y + 2, w - 4, h - 4, c2); R(g, x + 4, y + 4, w - 8, h - 8, c1); for (let i = 0; i < w - 12; i += 8) R(g, x + 6 + i, y + h / 2 - 1, 4, 2, c2); }
+
+function bakeRoom(w, h, o, night) {
+  return mk(w * T, h * T, g => {
+    for (let y = 3; y < h; y++) for (let x = 0; x < w; x++) {
+      R(g, x * T, y * T, T, T, (x + y) & 1 ? o.fa : o.fb);
+      R(g, x * T, y * T + 7, T, 1, 'rgba(0,0,0,.18)'); R(g, x * T + (y & 1 ? 5 : 11), y * T, 1, 7, 'rgba(0,0,0,.14)'); R(g, x * T + (y & 1 ? 11 : 5), y * T + 8, 1, 8, 'rgba(0,0,0,.14)');
+    }
+    R(g, 0, 0, w * T, 48, o.wall);
+    for (let x = 0; x < w * T; x += 8) R(g, x, 6 + ((x >> 3) & 1) * 8, 2, 2, 'rgba(0,0,0,.07)');
+    R(g, 0, 32, w * T, 16, o.wain); R(g, 0, 30, w * T, 2, TB); R(g, 0, 46, w * T, 2, WK);
+    R(g, 0, 48, T, (h - 3) * T, '#7a5238'); R(g, (w - 1) * T, 48, T, (h - 3) * T, '#7a5238');
+    R(g, 0, 48, 3, (h - 3) * T, '#5a3a2e'); R(g, w * T - 3, 48, 3, (h - 3) * T, '#5a3a2e');
+    R(g, T, 48, (w - 2) * T, 4, 'rgba(0,0,0,.15)');
+    R(g, 0, (h - 1) * T, w * T, T, '#5a3a2e'); R(g, 0, (h - 1) * T, w * T, 2, OL);
+    const dx = (w / 2 - 1) * T;
+    R(g, dx, (h - 1) * T, 32, T, '#e8d5a8'); R(g, dx + 3, (h - 1) * T + 3, 26, 10, '#b13e53'); R(g, dx + 5, (h - 1) * T + 5, 22, 6, '#f0d8a8');
+    o.decor(g, night);
+  });
+}
+function newLoc(name, w, h, o) {
+  const L = { name, mw: w, mh: h, blk: new Uint8Array(w * h), objs: [], targets: [], inside: true, gr: [bakeRoom(w, h, o, false), bakeRoom(w, h, o, true)] };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (y < 3 || x === 0 || x === w - 1 || (y === h - 1 && x !== w / 2 - 1 && x !== w / 2)) L.blk[y * w + x] = 1;
+  L.spawn = [w * T / 2, (h - 2) * T + 10];
+  L.targets.push({ x: w * T / 2, y: (h - 1) * T + 8, ax: w * T / 2, ay: (h - 1) * T - 24, act: () => Play.leave() });
+  return L;
+}
+function furn(L, img, tx, ty, tw, th, anim) {
+  for (let y = ty; y < ty + th; y++) for (let x = tx; x < tx + tw; x++) L.blk[y * L.mw + x] = 1;
+  const fx = (tx + tw / 2) * T, fy = (ty + th) * T;
+  L.objs.push({ x: fx, y: fy, hw: img.width / 2 + 4, h: img.height + 4, d: (cx, cy) => { ctx.drawImage(img, Math.round(fx - img.width / 2 - cx), Math.round(fy - img.height + 1 - cy)); if (anim) anim(cx, cy, fx, fy); } });
+}
+
+function roomRumah() {
+  const L = newLoc('RUMAH', 16, 11, { fa: '#c98a4e', fb: '#bd7d44', wall: '#e8d5b0', wain: '#c9a074', decor: (g, n) => {
+    winDeco(g, 20, 8, n); winDeco(g, 112, 8, n); frameDeco(g, 150, 10); shelfDeco(g, 176, 18, 48);
+    rug(g, 80, 112, 96, 48, '#b13e53', '#f0d8a8');
+  } });
+  furn(L, IMG.bed, 1, 3, 2, 3); furn(L, IMG.wardrobe, 4, 3, 2, 1);
+  furn(L, IMG.stove, 11, 3, 3, 1, (cx, cy, fx, fy) => { for (let k = 0; k < 2; k++) Rc(Math.round(fx + 8 + Math.sin((FT + k * 20) / 10) * 2 - cx), Math.round(fy - 38 - ((FT >> 1) + k * 9) % 16 - cy), 2, 2, 'rgba(255,255,255,.55)'); });
+  furn(L, IMG.table, 7, 6, 2, 1); furn(L, IMG.chair, 6, 6, 1, 1); furn(L, IMG.chair, 9, 6, 1, 1); furn(L, IMG.plant, 14, 7, 1, 1);
+  L.targets.push({ x: 34, y: 104, ax: 32, ay: 56, act: () => Play.act('SLEEP') });
+  return L;
+}
+function roomWarung() {
+  const L = newLoc('WARUNG', 18, 11, { fa: '#d4a76a', fb: '#c79a5e', wall: '#f6e7c1', wain: '#4a8fb0', decor: (g, n) => {
+    shelfDeco(g, 16, 18, 84); shelfDeco(g, 16, 29, 84); winDeco(g, 118, 8, n); shelfDeco(g, 160, 18, 84); shelfDeco(g, 160, 29, 84);
+    rug(g, 100, 112, 88, 48, '#4a8fb0', '#f6e7c1');
+  } });
+  furn(L, counterImg(130), 4, 4, 8, 1);
+  furn(L, IMG.table, 2, 7, 2, 1); furn(L, IMG.table, 13, 7, 2, 1); furn(L, IMG.chair, 4, 7, 1, 1);
+  furn(L, BARREL, 1, 3, 1, 1); furn(L, CRATE, 1, 4, 1, 1); furn(L, IMG.plant, 16, 3, 1, 1); furn(L, IMG.plant, 16, 8, 1, 1);
+  L.targets.push({ x: 128, y: 92, ax: 128, ay: 62, act: () => Play.act('WORK') });
+  return L;
+}
+function roomBalai() {
+  const L = newLoc('BALAI', 20, 12, { fa: '#c9a074', fb: '#bd9468', wall: '#ead3a0', wain: '#8a6a4a', decor: (g, n) => {
+    flagDeco(g, 148, 6); boardDeco(g, 24, 8); winDeco(g, 92, 8, n); winDeco(g, 226, 8, n); frameDeco(g, 270, 12);
+    rug(g, 136, 84, 48, 88, '#b13e53', '#f0d8a8');
+  } });
+  furn(L, deskImg(64), 8, 4, 4, 1);
+  furn(L, BENCH, 3, 7, 3, 1); furn(L, BENCH, 14, 7, 3, 1); furn(L, BENCH, 3, 9, 3, 1); furn(L, BENCH, 14, 9, 3, 1);
+  furn(L, IMG.plant, 1, 3, 1, 1); furn(L, IMG.plant, 18, 3, 1, 1);
+  L.targets.push({ x: 160, y: 92, ax: 160, ay: 62, act: () => Play.act('PAY') });
+  return L;
+}
+const ROOMFN = { RUMAH: roomRumah, WARUNG: roomWarung, BALAI: roomBalai };
+
+// ---------- Scenes ----------
+const Scenes = { cur: null, go(s) { this.cur = s; if (s.enter) s.enter(); } };
+
+const Title = {
+  enter() { this.t = 0; },
+  update() { this.t++; if (Input.pressed('a')) { Sfx.beep(520, .1); Scenes.go(Play); } },
+  draw() {
+    const oy = Math.max(0, (H - 180) >> 1); ctx.save(); ctx.translate(0, oy); Rc(0, -oy, W, oy + 1, '#6a4a82');
+    ['#6a4a82', '#8f5276', '#b05a68', '#d9785d', '#ee9a60', '#f5b86f', '#fbe3a8'].forEach((c, i) => Rc(0, i * 16, W, 16, c));
+    disc(ctx, W - 84, 100, 16, '#fff3c4'); disc(ctx, W - 84, 100, 12, '#fffbe0');
+    for (let x = 0; x < W; x++) {
+      Rc(x, Math.round(112 + Math.sin(x * .025) * 8), 1, 40, '#a45f78');
+      Rc(x, Math.round(122 + Math.sin(x * .04 + 2) * 6), 1, 40, '#7a4f73');
+    }
+    for (let y = 132; y < H - oy + T; y += T) for (let x = 0; x < W; x += T) ctx.drawImage(y >= 150 && y < 166 ? TD : TG, x, y);
+    const b = BUILD[0]; ctx.drawImage(b.img.d, W - 106, 66);
+    ctx.drawImage(TREES[0], 20, 98);
+    const px = (this.t * .6) % (W + 40) - 20;
+    drawChar('player', px, 164, 's', false, Math.floor(this.t / 8) % 2, Math.floor(this.t / 8) % 2 ? -1 : 0);
+    leaves();
+    txt('DREAM LIFE', 0, 16, 6, '#fff3d6', true);
+    txt('TAHAP 1B', 0, 54, 1, '#fff3d6', true);
+    if ((this.t >> 5) & 1) txt('TEKAN A', 0, 68, 2, '#fff3d6', true);
+    const sv = Save.get('game', null);
+    if (sv && sv.day) txt('LANJUT HARI ' + sv.day, 0, H - oy - 8, 1, '#fff3d6', true);
+    ctx.restore();
+  }
+};
+
+let G;
+const week = () => Math.floor((G.day - 1) / 7) + 1;
+const clock = () => pad2(Math.floor(G.min / 60)) + ':' + pad2(G.min % 60);
+const lit = () => G.min >= 1050;
+
+const Play = {
+  enter() {
+    const sv = Save.get('game', {});
+    G = { day: sv.day || 1, rp: sv.rp || 0, debt: sv.debt == null ? 2000 : sv.debt, min: 360 };
+    this.p = { x: 96, y: 270, face: 'd', flip: false, walk: 0 };
+    this.tc = 0; this.t = 0; this.dlg = null; this.tgt = null; this.tr = null; this.rooms = {}; this.from = null;
+    for (const n of NPCS) { if (n.ox == null) { n.ox = n.x; n.oy = n.y; } n.x = n.ox; n.y = n.oy; n.dir = 1; n.walk = 0; n.moving = false; }
+    this.out = this.buildOut(); this.L = this.out; this.cam = this.camGoal();
+  },
+  buildOut() {
+    const blk = new Uint8Array(MW * MH), road = new Uint8Array(MW * MH), r = rng(21), objs = [];
+    const add = (x, y, hw, h, d) => objs.push({ x, y, hw, h, d });
+    const mark = (fx, fy) => { blk[Math.floor((fy - 1) / T) * MW + Math.floor(fx / T)] = 1; };
+    const hroad = y => { for (let x = 1; x < MW - 1; x++) { road[y * MW + x] = 1; if (y + 1 < MH) road[(y + 1) * MW + x] = 1; } };
+    const vroad = x => { for (let y = 2; y < MH - 2; y++) { road[y * MW + x] = 1; if (x + 1 < MW) road[y * MW + x + 1] = 1; } };
+    hroad(13); hroad(30); hroad(47);
+    vroad(19); vroad(44); vroad(68); vroad(84);
+    // Jalan penghubung menuju area sawah, pesisir, pasar, dan kawasan pendidikan.
+    for (let x = 19; x <= 44; x++) road[22 * MW + x] = road[23 * MW + x] = 1;
+    for (let x = 44; x <= 84; x++) road[38 * MW + x] = road[39 * MW + x] = 1;
+    for (let y = 47; y < MH - 2; y++) road[y * MW + 9] = road[y * MW + 10] = 1;
+    for (let y = 30; y <= 47; y++) road[y * MW + 57] = road[y * MW + 58] = 1;
+    const ground = bakeGround(road);
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (x === 0 || x === MW - 1 || y < 2 || y >= MH - 2) blk[y * MW + x] = 1;
+    const tree = (fx, fy) => { const im = TREES[Math.floor(r() * 4)]; mark(fx, fy); add(fx, fy, 20, 48, (cx, cy) => ctx.drawImage(im, Math.round(fx - 18 - cx), Math.round(fy - 45 - cy))); };
+    for (let x = 0; x < MW; x += 2) { tree(x * T + 8, 30); tree(x * T + 8, MH * T - 4); }
+    for (let y = 2; y < MH - 2; y += 2) { tree(8, y * T + 14); tree(MW * T - 8, y * T + 14); }
+    for (let y = 2; y < 7; y += 2) for (let x = 2; x < MW - 2; x += 2) if (r() < .32) tree(x * T + 8, y * T + 15);
+    for (let y = 16; y < MH - 2; y += 2) for (let x = 2; x < MW - 2; x += 2) {
+      const nearRoad = road[y * MW + x] || road[y * MW + Math.max(0, x - 1)] || road[y * MW + Math.min(MW - 1, x + 1)] || road[Math.max(0,y-1) * MW + x] || road[Math.min(MH-1,y+1) * MW + x];
+      const inLot = (x >= 2 && x <= 16 && y >= 7 && y <= 12) || (x >= 32 && x <= 42 && y >= 6 && y <= 12) || (x >= 46 && x <= 59 && y >= 6 && y <= 12) || (x >= 61 && x <= 68 && y >= 6 && y <= 12) || (x >= 72 && x <= 80 && y >= 6 && y <= 12) || (x >= 86 && x <= 94 && y >= 6 && y <= 12) || (x >= 32 && x <= 42 && y >= 34 && y <= 40) || (x >= 72 && x <= 81 && y >= 34 && y <= 40);
+      const reserved = inLot || (x < 20 && y >= 32) || (x >= 32 && x < 92 && y >= 34 && y < 42) || (x >= 86 && y >= 47);
+      if (!nearRoad && !reserved && r() < .16) tree(x * T + 8, y * T + 15);
+    }
+    const prop = (img, fx, fy, hw) => { mark(fx, fy); add(fx, fy, hw, img.height, (cx, cy) => { Rc(Math.round(fx - cx) - 6, Math.round(fy - cy) - 2, 12, 2, 'rgba(60,30,50,.25)'); ctx.drawImage(img, Math.round(fx - img.width / 2 - cx), Math.round(fy - img.height + 1 - cy)); }); };
+    [[38, 206], [154, 206], [346, 206], [454, 206], [570, 206]].forEach(([x, y]) => prop(BUSH, x, y, 14));
+    prop(BARREL, 232, 207, 10); prop(CRATE, 368, 207, 10);
+    LAMPS.forEach(([x, y]) => prop(LAMP, x, y, 8));
+    for (const b of BUILD) {
+      for (let y = b.by; y < b.by + 5; y++) for (let x = b.bx; x < b.bx + 6; x++) blk[y * MW + x] = 1;
+      const fx = b.bx * T + 48, fy = (b.by + 5) * T, hx = b.bx * T, hy = b.by * T;
+      add(fx, fy, 52, 84, (cx, cy) => {
+        Rc(hx + 2 - cx, fy - 2 - cy, 94, 5, 'rgba(60,30,50,.22)');
+        ctx.drawImage(lit() ? b.img.n : b.img.d, hx - 1 - cx, hy - 1 - cy);
+        txt(b.name, fx - (b.name.length * 4 - 1) / 2 - cx, hy + 31 - cy, 1, '#fff3d6', false, '#5a3a2e');
+        for (let k = 0; k < 3; k++) { const u = ((FT >> 1) + k * 14) % 42; Rc(Math.round(hx + 63 + Math.sin((FT + k * 20) / 14) * 2 - cx), Math.round(hy + 3 - u / 2 - cy), 2 + (u >> 4), 2 + (u >> 4), 'rgba(255,255,255,' + (.55 - u / 90).toFixed(2) + ')'); }
+      });
+    }
+    // Bangunan kota tambahan: dekorasi dan penghalang, sementara tiga bangunan awal tetap interaktif.
+    const CITY = [
+      {x:34,y:7,n:'BANK',p:['#4a8fb0','#2f6283','#7cc0dc','#f6e7c1','#e0cd9f']},
+      {x:47,y:7,n:'KANTOR POS',p:['#d8554d','#a83d3a','#f08070','#f6e7c1','#e0cd9f']},
+      {x:53,y:7,n:'PASAR',p:['#d89a3a','#a56b25','#f2c25c','#ead3a0','#d3ba85']},
+      {x:62,y:7,n:'TERMINAL',p:['#5f9a4f','#3f713e','#8fbd68','#ead3a0','#d3ba85']},
+      {x:73,y:7,n:'SEKOLAH',p:['#d8554d','#a83d3a','#f08070','#f6e7c1','#e0cd9f']},
+      {x:87,y:7,n:'KAMPUS',p:['#8a6fb0','#654d8d','#b09bd0','#f6e7c1','#e0cd9f']},
+      {x:34,y:35,n:'PUSKESMAS',p:['#f1f0e6','#c9c7b8','#fff8e8','#d8e8ed','#b8d0d8']},
+      {x:73,y:35,n:'BALAI WARGA',p:['#d89a3a','#a56b25','#f2c25c','#ead3a0','#d3ba85']}
+    ];
+    for (const c of CITY) {
+      for (let yy=c.y; yy<c.y+5; yy++) for (let xx=c.x; xx<c.x+6; xx++) blk[yy*MW+xx]=1;
+      const im=houseImg(c.p, false), hx=c.x*T, hy=c.y*T, fx=hx+48, fy=(c.y+5)*T;
+      add(fx,fy,52,84,(cx,cy)=>{
+        Rc(hx+2-cx,fy-2-cy,94,5,'rgba(60,30,50,.20)');
+        ctx.drawImage(im,hx-1-cx,hy-1-cy);
+        txt(c.n,fx-(c.n.length*4-1)/2-cx,hy+31-cy,1,'#fff3d6',false,'#5a3a2e');
+      });
+    }
+    // Area sawah: petak hijau-kuning dan pematang di barat daya.
+    for (let yy=34; yy<58; yy+=4) for (let xx=2; xx<18; xx+=4) {
+      const px=xx*T, py=yy*T;
+      add(px+28,py+28,26,4,(cx,cy)=>{
+        Rc(px-cx,py-cy,58,58,(yy+xx)%8?'#91bd55':'#a8c85d');
+        Rc(px+3-cx,py+5-cy,52,2,'#d8c27a');
+        for(let q=0;q<5;q++) Rc(px+7+q*9-cx,py+14-cy,2,28,'#6f9e45');
+      });
+    }
+    // Pesisir timur: hamparan air, garis pasir, dermaga kecil, dan perahu.
+    add(0,0,0,0,(cx,cy)=>{
+      const wx=88*T, wy=49*T;
+      Rc(wx-cx,wy-cy,7*T,14*T,'#4f9fb0');
+      Rc(wx-cx,wy-cy,7*T,2*T,'#e7d08d');
+      for(let q=0;q<7;q++) { Rc(wx+q*14-cx,wy+34+q%2*5-cy,8,2,'rgba(220,250,235,.55)'); }
+      Rc(wx+18-cx,wy+5-cy,5*T,5,'#8b5a3c'); Rc(wx+22-cx,wy+5-cy,2*T,3,'#c98a4e');
+      Rc(wx+42-cx,wy+9-cy,22,5,'#8b5a3c'); Rc(wx+48-cx,wy+6-cy,10,4,'#f6e7c1');
+    });
+    // Bukit dan air terjun di utara: lereng hijau, batu, dan aliran air dekoratif.
+    add(0,0,0,0,(cx,cy)=>{
+      const bx=55*T, by=2*T;
+      for(let q=0;q<5;q++) { Rc(bx+q*20-cx,by+q*5-cy,48,38,'#568e4b'); Rc(bx+q*20+7-cx,by+q*5+5-cy,30,24,'#79ad58'); }
+      Rc(bx+86-cx,by+18-cy,10,94,'#78c6d0'); Rc(bx+88-cx,by+18-cy,4,92,'#c1edf0');
+      for(let q=0;q<9;q++) Rc(bx+q*13-cx,by+92+(q%3)*5-cy,5,3,'#e0d2a6');
+    });
+    // Penanda nama kawasan ditempatkan di tepi jalan utama.
+    const signs = [
+      [5,17,'KAMPUNG MELATI'],[31,17,'PUSAT KOTA'],[51,17,'PASAR & TERMINAL'],
+      [73,17,'KAWASAN PENDIDIKAN'],[3,51,'SAWAH & KEBUN'],[85,53,'PESISIR & PELABUHAN'],[57,3,'BUKIT & AIR TERJUN']
+    ];
+    for (const [tx,ty,label] of signs) {
+      const fx=tx*T, fy=ty*T;
+      add(fx,fy,30,24,(cx,cy)=>{ panel(fx-cx-3,fy-cy-15,label.length*4+8,13,'#f6e7c1'); txt(label,fx-cx+1,fy-cy-11,1,INK,false,null); });
+    }
+    const targets = BUILD.map(b => ({ x: b.bx * T + 48, y: (b.by + 5) * T + 6, ax: b.bx * T + 48, ay: (b.by + 5) * T - 36, act: () => this.go(b) }));
+    return { name: 'out', mw: MW, mh: MH, blk, gr: [ground, ground], objs, targets, inside: false };
+  },
+  room(name) { return this.rooms[name] || (this.rooms[name] = ROOMFN[name]()); },
+  camGoal() {
+    const L = this.L, p = this.p, ax = (v, m, s) => m <= s ? -Math.floor((s - m) / 2) : clamp(v, 0, m - s);
+    return { x: ax(p.x - W / 2, L.mw * T, W), y: ax(p.y - 12 - H / 2, L.mh * T, H) };
+  },
+  snap() { this.cam = this.camGoal(); },
+  go(b) { this.tr = { t: 0, fn: () => { this.from = b; this.L = this.room(b.name); this.p.x = this.L.spawn[0]; this.p.y = this.L.spawn[1]; this.p.face = 'u'; this.snap(); } }; },
+  leave() { const b = this.from; this.tr = { t: 0, fn: () => { this.L = this.out; this.p.x = b.bx * T + 48; this.p.y = (b.by + 5) * T + 14; this.p.face = 'd'; this.snap(); } }; },
+  say(name, lines, cb, face = 'player') { this.dlg = { name, lines, i: 0, t: 0, cb, face }; document.body.classList.add('dlg'); },
+  adv(m) { G.min = Math.min(1439, G.min + m); },
+  sleep(pass) {
+    G.day++; G.min = 360;
+    if (pass) { this.L = this.out; this.p.x = 96; this.p.y = 270; } else { this.p.x = 34; this.p.y = 106; }
+    this.snap();
+    Save.set('game', { day: G.day, rp: G.rp, debt: G.debt });
+    if (week() > WEEKS && G.debt > 0) this.end(false);
+  },
+  end(win) { End.win = win; Scenes.go(End); },
+  act(k) {
+    if (k === 'SLEEP') return this.say('KAMU', ['Kamu tidur nyenyak. Hari baru dimulai.'], () => this.sleep(false));
+    if (k === 'WORK') {
+      if (G.min >= 22 * 60) return this.say('KAMU', ['Warung sudah tutup. Coba lagi besok.']);
+      G.rp += 10; this.adv(120);
+      return this.say('KAMU', ['Kamu bekerja 2 jam di warung. +10 RP']);
+    }
+    if (G.rp <= 0) return this.say('KAMU', ['Kamu belum punya RP untuk membayar utang.']);
+    const pay = Math.min(G.rp, G.debt); G.rp -= pay; G.debt -= pay;
+    this.say('KAMU', ['Bayar ' + pay + ' RP. Sisa utang ' + G.debt + ' RP.'], () => { if (G.debt <= 0) this.end(true); });
+  },
+  solid(x, y) {
+    const L = this.L;
+    for (const [ox, oy] of [[-5, -4], [5, -4], [-5, -.01], [5, -.01]]) {
+      const tx = Math.floor((x + ox) / T), ty = Math.floor((y + oy) / T);
+      if (tx < 0 || ty < 0 || tx >= L.mw || ty >= L.mh || L.blk[ty * L.mw + tx]) return true;
+    }
+    return false;
+  },
+  move(dx, dy) {
+    const p = this.p, n = Math.ceil(Math.abs(dx || dy) * 2);
+    for (let i = 0; i < n; i++) { p.x += dx / n; p.y += dy / n; if (this.solid(p.x, p.y)) { p.x -= dx / n; p.y -= dy / n; break; } }
+  },
+  near() {
+    const L = this.L, p = this.p;
+    const cand = L.targets.concat(NPCS.filter(n => n.loc === L.name).map(n => ({ x: n.x, y: n.y, ax: n.x, ay: n.y - 40, act: () => this.say(n.name, n.lines, null, n.k) })));
+    let best = null, bd = 22;
+    for (const t of cand) { const d = Math.hypot(t.x - p.x, t.y - p.y); if (d < bd) { bd = d; best = t; } }
+    return best;
+  },
+  update() {
+    if (this.tr) { this.tr.t++; if (this.tr.t === 12) this.tr.fn(); if (this.tr.t >= 24) this.tr = null; return; }
+    const d = this.dlg;
+    if (d) {
+      d.t++;
+      const len = d.lines[d.i].length;
+      if (Input.pressed('a')) {
+        Sfx.beep(500, .03);
+        if (d.t < len * 2) d.t = len * 2;
+        else if (++d.i >= d.lines.length) { this.dlg = null; document.body.classList.remove('dlg'); if (d.cb) d.cb(); }
+        else d.t = 0;
+      }
+      return;
+    }
+    this.t++;
+    if (++this.tc % 5 === 0) G.min++;
+    if (G.min >= 1440) { G.min = 1439; return this.say('KAMU', ['Kamu ketiduran di jalan. Hari baru dimulai.'], () => this.sleep(true)); }
+    const p = this.p, sp = Input.held('b') ? 2.1 : 1.3;
+    let dx = (Input.held('right') ? 1 : 0) - (Input.held('left') ? 1 : 0);
+    let dy = (Input.held('down') ? 1 : 0) - (Input.held('up') ? 1 : 0);
+    if (dx && dy) { dx *= .7071; dy *= .7071; }
+    if (dx || dy) { if (Math.abs(dx) > Math.abs(dy)) { p.face = 's'; p.flip = dx < 0; } else p.face = dy > 0 ? 'd' : 'u'; p.walk += sp * .1; }
+    this.move(dx * sp, 0); this.move(0, dy * sp);
+    for (const n of NPCS) {
+      if (n.loc !== this.L.name || !n.w) continue;
+      const close = Math.hypot(n.x - p.x, n.y - p.y) < 30;
+      n.moving = !close; if (close) continue;
+      n.x += n.dir * n.w.sp; if (n.x < n.w.a) { n.x = n.w.a; n.dir = 1; } if (n.x > n.w.b) { n.x = n.w.b; n.dir = -1; }
+      n.walk += n.w.sp * .15;
+    }
+    this.tgt = this.near();
+    if (this.tgt && Input.pressed('a')) { Sfx.beep(700, .05); this.tgt.act(); }
+    const g = this.camGoal();
+    this.cam.x += (g.x - this.cam.x) * .15; this.cam.y += (g.y - this.cam.y) * .15;
+  },
+  lights() {
+    const L = LAMPS.map(([x, y]) => [x, y - 22, 54]);
+    for (const b of BUILD) L.push([b.bx * T + 24, b.by * T + 55, 38], [b.bx * T + 72, b.by * T + 55, 38]);
+    L.push([this.p.x, this.p.y - 10, 34]);
+    return L;
+  },
+  draw() {
+    const L = this.L, p = this.p, ins = L.inside, cx = Math.round(this.cam.x), cy = Math.round(this.cam.y);
+    Rc(0, 0, W, H, '#14121f');
+    const gr = L.gr[lit() ? 1 : 0];
+    const sx = Math.max(0, cx), sy = Math.max(0, cy), ox = sx - cx, oy = sy - cy;
+    const sw = Math.min(gr.width - sx, W - ox), sh = Math.min(gr.height - sy, H - oy);
+    if (sw > 0 && sh > 0) ctx.drawImage(gr, sx, sy, sw, sh, ox, oy, sw, sh);
+    const list = L.objs.slice();
+    for (const n of NPCS) {
+      if (n.loc !== L.name) continue;
+      const ddx = p.x - n.x, ddy = p.y - n.y, close = Math.hypot(ddx, ddy) < 60;
+      let face = 'd', flip = false, f = 0, dy = ((FT + n.x) >> 5) & 1 ? -1 : 0;
+      if (n.moving) { face = 's'; flip = n.dir < 0; f = Math.floor(n.walk) % 2; dy = f ? -1 : 0; }
+      else if (close) { face = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? 's' : ddy > 0 ? 'd' : 'u'; flip = face === 's' && ddx < 0; }
+      list.push({ x: n.x, y: n.y, hw: 12, h: 28, d: (cx, cy) => drawChar(n.k, n.x - cx, n.y - cy, face, flip, f, dy) });
+    }
+    const f = Math.floor(p.walk) % 2, moving = Input.held('left') || Input.held('right') || Input.held('up') || Input.held('down');
+    list.push({ x: p.x, y: p.y, hw: 12, h: 28, d: (cx, cy) => drawChar('player', p.x - cx, p.y - cy, p.face, p.flip, f, f && moving ? -1 : 0) });
+    list.sort((a, b) => a.y - b.y);
+    for (const o of list) { const sy = o.y - cy, sx2 = o.x - cx; if (sy < 0 || sy - o.h > H || sx2 + o.hw < 0 || sx2 - o.hw > W) continue; o.d(cx, cy); }
+    if (this.tgt && !this.dlg && !this.tr) {
+      const bx = Math.round(this.tgt.ax - cx - 6), by = Math.round(this.tgt.ay - cy) + ((FT >> 4) & 1);
+      panel(bx, by, 13, 13); txt('A', bx + 5, by + 4, 1, '#a8512f', false, null);
+    }
+    if (!ins) leaves();
+    const hr = G.min / 60, a = hr < 17.5 ? 0 : Math.min(1, (hr - 17.5) / 3.5) * .62;
+    if (a > .02) {
+      if (ins) { Rc(0, 0, W, H, 'rgba(20,22,70,' + (a * .4).toFixed(2) + ')'); }
+      else {
+        const lg = LC.getContext('2d'), LS = this.lights();
+        lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, W, H);
+        lg.fillStyle = 'rgba(20,22,70,' + a.toFixed(2) + ')'; lg.fillRect(0, 0, W, H);
+        lg.globalCompositeOperation = 'destination-out';
+        for (const [x, y, rad] of LS) { const g2 = lg.createRadialGradient(x - cx, y - cy, 0, x - cx, y - cy, rad); g2.addColorStop(0, 'rgba(0,0,0,.95)'); g2.addColorStop(1, 'rgba(0,0,0,0)'); lg.fillStyle = g2; lg.fillRect(x - cx - rad, y - cy - rad, rad * 2, rad * 2); }
+        ctx.drawImage(LC, 0, 0);
+        ctx.globalCompositeOperation = 'lighter';
+        for (const [x, y, rad] of LS) { const g2 = ctx.createRadialGradient(x - cx, y - cy, 0, x - cx, y - cy, rad); g2.addColorStop(0, 'rgba(255,170,70,' + (.2 * a / .62).toFixed(2) + ')'); g2.addColorStop(1, 'rgba(255,170,70,0)'); ctx.fillStyle = g2; ctx.fillRect(x - cx - rad, y - cy - rad, rad * 2, rad * 2); }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+    // HUD
+    panel(4, 4, 96, 30); panel(W - 102, 4, 98, 30);
+    txt('HARI ' + G.day + '  MINGGU ' + week() + '/' + WEEKS, 9, 9, 1, INK, false, null);
+    txt(clock(), 26, 19, 2, INK, false, null);
+    if (hr >= 6 && hr < 18) { disc(ctx, 15, 24, 3, '#ffcd4a'); for (const [x, y] of [[15, 18], [15, 30], [9, 24], [21, 24]]) Rc(x, y, 1, 1, '#ffcd4a'); }
+    else { disc(ctx, 15, 24, 4, '#8f8fd0'); disc(ctx, 17, 22, 4, '#f6e7c1'); }
+    txt('UTANG ' + G.debt, W - 97, 9, 1, INK, false, null);
+    disc(ctx, W - 92, 24, 4, OL); disc(ctx, W - 92, 24, 3, '#ffcd4a'); Rc(W - 93, 22, 1, 3, '#fff3b0');
+    txt('RP ' + G.rp, W - 84, 19, 2, INK, false, null);
+    if (this.dlg) {
+      const d = this.dlg, LN = wrap(d.lines[d.i].toUpperCase(), Math.max(20, Math.floor((W - 100) / 8)));
+      panel(6, H - 58, W - 12, 52);
+      Rc(11, H - 53, 46, 44, OL); Rc(12, H - 52, 44, 42, '#e8c987');
+      ctx.drawImage(CH[d.face].d[0], 2, 1, 14, 14, 13, H - 52, 42, 42);
+      if (d.name) txt(d.name, 64, H - 53, 1, '#a8512f', false, null);
+      let n = Math.floor(d.t / 2);
+      LN.forEach((l, i) => { txt(l.slice(0, Math.max(0, n)), 64, H - 45 + i * 13, 2, INK, false, null); n -= l.length + 1; });
+      if (d.t >= d.lines[d.i].length * 2) { const o = (FT >> 4) & 1; Rc(W - 24, H - 18 + o, 7, 2, '#a8512f'); Rc(W - 23, H - 16 + o, 5, 1, '#a8512f'); Rc(W - 22, H - 15 + o, 3, 1, '#a8512f'); Rc(W - 21, H - 14 + o, 1, 1, '#a8512f'); }
+    }
+    if (this.tr) { const al = this.tr.t < 12 ? this.tr.t / 12 : (24 - this.tr.t) / 12; Rc(0, 0, W, H, 'rgba(20,16,30,' + clamp(al, 0, 1).toFixed(2) + ')'); if (this.tr.t >= 5 && this.tr.t <= 19) { panel(Math.floor(W/2)-68, Math.floor(H/2)-24, 136, 48, '#f6e7c1'); txt('MEMUAT AREA', 0, Math.floor(H/2)-10, 2, '#5a3a2e', true, null); Rc(Math.floor(W/2)-48, Math.floor(H/2)+8, 96, 4, '#b9a17b'); Rc(Math.floor(W/2)-48, Math.floor(H/2)+8, Math.floor(96*Math.min(1,this.tr.t/18)), 4, '#5f9a4f'); } }
+  }
+};
+
+const End = {
+  win: false,
+  enter() { this.t = 0; },
+  update() { this.t++; if (this.t > 30 && Input.pressed('a')) { Save.set('game', {}); Scenes.go(Title); } },
+  draw() {
+    Rc(0, 0, W, H, '#3b2a4a'); leaves();
+    const py = Math.max(4, Math.floor((H - 100) / 2)); panel(40, py, W - 80, 100);
+    txt(this.win ? 'LUNAS!' : 'WAKTU HABIS', 0, py + 16, 4, this.win ? '#3f8a4a' : '#b13e53', true, null);
+    txt(this.win ? 'UTANG KELUARGA SUDAH DIBAYAR.' : 'UTANG BELUM LUNAS SETELAH 10 MINGGU.', 0, py + 52, 1, INK, true, null);
+    if ((this.t >> 5) & 1) txt('TEKAN A', 0, py + 70, 2, '#a8512f', true, null);
+  }
+};
+
+// ---------- Loop & siklus hidup aplikasi ----------
+let last = performance.now(), acc = 0, paused = false;
+const mqPortrait = matchMedia('(orientation: portrait)');
+const blocked = () => document.body.classList.contains('touch') && mqPortrait.matches;
+function setPaused(v) { paused = v; last = performance.now(); }
+document.addEventListener('visibilitychange', () => setPaused(document.hidden));
+document.addEventListener('pause', () => setPaused(true));   // Capacitor/Cordova: app ke latar
+document.addEventListener('resume', () => setPaused(false));
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (paused || blocked()) { last = now; return; }
+  acc += Math.max(0, Math.min(100, now - last)); last = now;
+  while (acc >= STEP) { FT++; Scenes.cur.update(); Input.endTick(); acc -= STEP; }
+  Scenes.cur.draw();
+}
+
+// ---------- Skala layar & layar penuh ----------
+const stage = document.getElementById('stage');
+let ZOOM = Save.get('zoom', 1); // 0 dekat, 1 sedang (default), 2 jauh
+function cycleZoom() { ZOOM = (ZOOM + 1) % 3; Save.set('zoom', ZOOM); fit(); toast(['Zoom: dekat', 'Zoom: sedang', 'Zoom: jauh'][ZOOM]); }
+function fit() {
+  const r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const dw = Math.floor(r.width * dpr), dh = Math.floor(r.height * dpr);
+  const s = Math.max(1, Math.round(dh / 180) - ZOOM); // skala bulat; makin besar ZOOM, kamera makin jauh
+  const nw = clamp(Math.floor(dw / s), 240, 640), nh = clamp(Math.floor(dh / s), 135, 384);
+  if (nw !== W || nh !== H) { W = nw; H = nh; cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false; LC.width = W; LC.height = H; }
+  cv.style.width = (W * s / dpr) + 'px'; cv.style.height = (H * s / dpr) + 'px';
+}
+addEventListener('resize', fit);
+if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
+document.getElementById('fs').addEventListener('click', async () => {
+  const d = document, el = d.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen, exit = d.exitFullscreen || d.webkitExitFullscreen;
+  const on = d.fullscreenElement || d.webkitFullscreenElement;
+  try {
+    if (on) { await exit.call(d); return; }
+    if (!req || (!d.fullscreenEnabled && !d.webkitFullscreenEnabled)) throw new Error('fs');
+    await req.call(el);
+    if (screen.orientation && screen.orientation.lock) { try { await screen.orientation.lock('landscape'); } catch (e) {} }
+  } catch (e) { toast('Layar penuh diblokir oleh pratinjau ini. Buka tautan artifact di browser, atau pakai versi APK.'); }
+});
+document.getElementById('zm').addEventListener('click', cycleZoom);
+let toastT;
+function toast(m) { const e = document.getElementById('toast'); e.textContent = m; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 4500); }
+
+// ---------- Mulai ----------
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+Input.init(); fit();
+Scenes.go(Title);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
