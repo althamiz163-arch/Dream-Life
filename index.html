@@ -354,12 +354,12 @@ function bakeGround(road) {
 // ---------- Dunia ----------
 const NPCS = [
   // di luar (loc: 'out'); w = berjalan bolak-balik di jalan
-  { k: 'sari', name: 'BU SARI', loc: 'out', x: 208, y: 226, lines: ['Selamat pagi! Warung buka sampai jam 22.', 'Kalau butuh uang, coba kerja di warung.'] },
-  { k: 'ujang', name: 'PAK UJANG', loc: 'out', x: 410, y: 236, lines: ['Utang keluargamu harus lunas dalam 10 minggu.', 'Bayar di balai desa, ya.'] },
-  { k: 'dewi', name: 'DEWI', loc: 'out', x: 180, y: 222, romance: true, w: { a: 110, b: 270, sp: .25 }, lines: ['Halo, aku Dewi! Bunga di desa ini mekar sepanjang tahun.', 'Kalau capek, mampir saja ke warung.'] },
+  { k: 'sari', name: 'BU SARI', loc: 'out', x: 228, y: 226, lines: ['Selamat pagi! Warung buka sampai jam 22.', 'Kalau butuh uang, coba kerja di warung.'] },
+  { k: 'ujang', name: 'PAK UJANG', loc: 'out', x: 438, y: 226, lines: ['Utang keluargamu harus lunas dalam 10 minggu.', 'Bayar di balai desa, ya.'] },
+  { k: 'dewi', name: 'DEWI', loc: 'out', x: 176, y: 226, romance: true, w: { a: 110, b: 270, sp: .25 }, lines: ['Halo, aku Dewi! Bunga di desa ini mekar sepanjang tahun.', 'Kalau capek, mampir saja ke warung.'] },
   { k: 'asep', name: 'KANG ASEP', loc: 'out', x: 322, y: 300, lines: ['Aku baru pulang dari sawah. Panennya bagus sekali!', 'Kerja keras pasti ada hasilnya.'] },
   { k: 'ijah', name: 'NENEK IJAH', loc: 'out', x: 64, y: 248, lines: ['Dulu desa ini sepi. Sekarang makin ramai.', 'Jangan lupa makan, ya. Jangan kerja sampai larut malam.'] },
-  { k: 'dodi', name: 'DODI', loc: 'out', x: 400, y: 222, w: { a: 330, b: 540, sp: .55 }, lines: ['Kak, ayo main kejar-kejaran!', 'Eh, kakak sibuk ya? Ya sudah deh.'] },
+  { k: 'dodi', name: 'DODI', loc: 'out', x: 370, y: 226, w: { a: 330, b: 540, sp: .55 }, lines: ['Kak, ayo main kejar-kejaran!', 'Eh, kakak sibuk ya? Ya sudah deh.'] },
   { k: 'ujo', name: 'MANG UJO', loc: 'out', x: 566, y: 238, lines: ['Aku sedang membuat bangku untuk balai desa.', 'Kalau ada kayu bekas, kasih ke aku, ya.'] },
   // di dalam rumah
   { k: 'ibu', name: 'IBU', loc: 'RUMAH', x: 216, y: 92, lines: ['Sudah bangun, Nak? Sarapan dulu sebelum kerja.', 'Ibu selalu berdoa supaya utang kita cepat lunas.'] },
@@ -522,7 +522,7 @@ function roomRumah() {
     R(g, 4, 7, 6, 4, '#fff0bd'); R(g, 4, 21, 6, 2, '#6b4430');
   });
   furn(L, lamp, 20, 11, 1, 1);
-  furn(L, IMG.plant, 22, 10, 1, 1);
+  furn(L, IMG.plant, 16, 12, 1, 1);
   // Lemari penyimpanan tambahan.
   const cabinet = fur(34, 24, g => {
     R(g, 1, 1, 32, 22, '#593b31'); R(g, 3, 3, 28, 18, '#a8683c');
@@ -541,7 +541,7 @@ function roomWarung() {
   } });
   furn(L, counterImg(130), 4, 4, 8, 1);
   furn(L, IMG.table, 2, 7, 2, 1); furn(L, IMG.table, 13, 7, 2, 1); furn(L, IMG.chair, 4, 7, 1, 1);
-  furn(L, BARREL, 1, 3, 1, 1); furn(L, CRATE, 1, 4, 1, 1); furn(L, IMG.plant, 16, 3, 1, 1); furn(L, IMG.plant, 16, 8, 1, 1);
+  furn(L, BARREL, 1, 4, 1, 1); furn(L, CRATE, 2, 4, 1, 1); furn(L, IMG.plant, 16, 3, 1, 1); furn(L, IMG.plant, 16, 8, 1, 1);
   L.targets.push({ x: 128, y: 92, ax: 128, ay: 62, act: () => Play.act('WORK') });
   return L;
 }
@@ -552,7 +552,7 @@ function roomBalai() {
   } });
   furn(L, deskImg(64), 8, 4, 4, 1);
   furn(L, BENCH, 3, 7, 3, 1); furn(L, BENCH, 14, 7, 3, 1); furn(L, BENCH, 3, 9, 3, 1); furn(L, BENCH, 14, 9, 3, 1);
-  furn(L, IMG.plant, 1, 3, 1, 1); furn(L, IMG.plant, 18, 3, 1, 1);
+  furn(L, IMG.plant, 1, 3, 1, 1); furn(L, IMG.plant, 17, 3, 1, 1);
   L.targets.push({ x: 160, y: 92, ax: 160, ay: 62, act: () => Play.act('PAY') });
   return L;
 }
