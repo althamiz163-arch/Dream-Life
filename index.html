@@ -523,8 +523,15 @@ function roomRumah() {
   });
   furn(L, lamp, 20, 11, 1, 1);
   furn(L, IMG.plant, 22, 11, 1, 1);
-  // Titik tidur berada di sisi ranjang, bukan di atas furnitur.
-  L.targets.push({ x: 304, y: 190, ax: 304, ay: 174, act: () => Play.act('SLEEP') });
+  // Interaksi rumah: titik berdiri berada di depan objek, bukan di atas furnitur.
+  L.targets.push(
+    { x: 80, y: 132, ax: 80, ay: 112, act: () => Play.doActivity('cook', 'MEMASAK', ['Kamu menyiapkan bahan dan memasak makanan di dapur.']) },
+    { x: 80, y: 176, ax: 80, ay: 156, act: () => Play.doActivity('eat', 'MAKAN', ['Kamu duduk dan menikmati makanan sampai kenyang.']) },
+    { x: 48, y: 220, ax: 48, ay: 198, act: () => Play.doActivity('bath', 'MANDI', ['Kamu mandi dan menyegarkan badan.']) },
+    { x: 112, y: 220, ax: 112, ay: 198, act: () => Play.doActivity('wash', 'CUCI MUKA', ['Kamu mencuci muka dan menyikat gigi.']) },
+    { x: 176, y: 176, ax: 176, ay: 156, act: () => Play.doActivity('relax', 'BERSANTAI', ['Kamu duduk santai menonton televisi.']) },
+    { x: 304, y: 190, ax: 304, ay: 174, act: () => Play.doActivity('sleep', 'TIDUR', ['Kamu berbaring dan beristirahat.'],) }
+  );
   return L;
 }
 function roomWarung() {
@@ -723,6 +730,10 @@ const Play = {
     if (week() > WEEKS && G.debt > 0) this.end(false);
   },
   end(win) { End.win = win; Scenes.go(End); },
+  doActivity(type, title, lines) {
+    const duration = { eat: 190, cook: 210, bath: 230, wash: 130, sleep: 260, relax: 180, clean: 150 }[type] || 160;
+    this.say('KAMU', lines, () => { this.p.action = { type, t: 0, left: duration }; });
+  },
   act(k) {
     if (k === 'SLEEP') { this.p.action = { type: 'sleep', t: 0, left: 150 }; return this.say('KAMU', ['Kamu bersiap tidur. Hari baru dimulai.'], () => this.sleep(false)); }
     if (k === 'WORK') {
@@ -818,9 +829,18 @@ const Play = {
     }
     const f = Math.floor(p.walk) % 2, moving = Input.held('left') || Input.held('right') || Input.held('up') || Input.held('down');
     list.push({ x: p.x, y: p.y, hw: 14, h: 34, d: (cx, cy) => {
-      const action = p.action, bob = action ? Math.sin(action.t / 4) : 0;
-      drawChar('player', p.x - cx, p.y - cy, action && action.type === 'sleep' ? 'u' : p.face, p.flip, action ? Math.floor(action.t / 5) % 2 : f, action ? Math.round(bob) : f && moving ? -1 : 0);
-      if (action) txt(action.type === 'sleep' ? 'Zz' : '✦', p.x - cx - 3 + Math.sin(action.t / 5) * 3, p.y - cy - 39 - Math.floor(action.t / 4) % 5, 2, action.type === 'sleep' ? '#a9c9ee' : '#ffd25a', true, '#5a3a2e');
+      const action = p.action, t = action ? action.t : 0;
+      const pose = action ? (action.type === 'sleep' ? 'u' : action.type === 'eat' || action.type === 'cook' ? 's' : action.type === 'bath' || action.type === 'wash' ? 'd' : action.type === 'relax' ? 'u' : p.face) : p.face;
+      const frame = action ? Math.floor(t / (action.type === 'bath' ? 4 : 6)) % 2 : f;
+      drawChar('player', p.x - cx, p.y - cy, pose, p.flip, frame, action ? Math.round(Math.sin(t / 4) * (action.type === 'sleep' ? .4 : 1.5)) : f && moving ? -1 : 0);
+      if (action) {
+        const ax = p.x - cx, ay = p.y - cy;
+        if (action.type === 'eat') { txt('●', ax + 8, ay - 25 - Math.floor(t / 8) % 3, 2, '#e89b43', true, '#70452f'); txt('♥', ax - 10, ay - 36 - Math.floor(t / 10) % 4, 1, '#e76b79', true, null); }
+        else if (action.type === 'cook') { for (let q=0;q<3;q++) disc(ctx, ax + 12 + Math.sin(t/7+q)*4, ay - 28 - ((t/3+q*7)%13), 1.5, 'rgba(255,245,220,.8)'); txt('✦', ax + 10, ay - 38 - Math.floor(t/6)%4, 2, '#ffd25a', true, null); }
+        else if (action.type === 'bath' || action.type === 'wash') { for (let q=0;q<5;q++) disc(ctx, ax - 9 + q*5, ay - 29 - ((t/3+q*5)%18), 1.5, 'rgba(150,220,245,.85)'); txt('✧', ax + 11, ay - 40 - Math.floor(t/5)%4, 2, '#9bdcf0', true, null); }
+        else if (action.type === 'sleep') { txt('Z', ax + 5, ay - 42 - Math.floor(t/9)%5, 2, '#a9c9ee', true, null); txt('z', ax + 15, ay - 35 - Math.floor(t/9)%5, 1, '#a9c9ee', true, null); }
+        else if (action.type === 'relax') { txt('♪', ax + 10, ay - 34 - Math.floor(t/7)%4, 2, '#e9b9ed', true, null); }
+      }
     } });
     list.sort((a, b) => a.y - b.y);
     for (const o of list) { const sy = o.y - cy, sx2 = o.x - cx; if (sy < 0 || sy - o.h > H || sx2 + o.hw < 0 || sx2 - o.hw > W) continue; o.d(cx, cy); }
