@@ -562,27 +562,74 @@ const ROOMFN = { RUMAH: roomRumah, WARUNG: roomWarung, BALAI: roomBalai };
 const Scenes = { cur: null, go(s) { this.cur = s; if (s.enter) s.enter(); } };
 
 const Title = {
-  enter() { this.t = 0; },
-  update() { this.t++; if (Input.pressed('a')) { Sfx.beep(520, .1); Scenes.go(Play); } },
-  draw() {
-    const oy = Math.max(0, (H - 180) >> 1); ctx.save(); ctx.translate(0, oy); Rc(0, -oy, W, oy + 1, '#6a4a82');
-    ['#6a4a82', '#8f5276', '#b05a68', '#d9785d', '#ee9a60', '#f5b86f', '#fbe3a8'].forEach((c, i) => Rc(0, i * 16, W, 16, c));
-    disc(ctx, W - 84, 100, 16, '#fff3c4'); disc(ctx, W - 84, 100, 12, '#fffbe0');
-    for (let x = 0; x < W; x++) {
-      Rc(x, Math.round(112 + Math.sin(x * .025) * 8), 1, 40, '#a45f78');
-      Rc(x, Math.round(122 + Math.sin(x * .04 + 2) * 6), 1, 40, '#7a4f73');
+  enter() { this.t = 0; this.pick = Save.get('game', null) ? 0 : 1; this.settings = false; },
+  update() {
+    this.t++;
+    if (this.settings) {
+      if (Input.pressed('a') || Input.pressed('b')) { this.settings = false; Sfx.beep(440,.07); }
+      return;
     }
-    for (let y = 132; y < H - oy + T; y += T) for (let x = 0; x < W; x += T) ctx.drawImage(y >= 150 && y < 166 ? TD : TG, x, y);
-    const b = BUILD[0]; ctx.drawImage(b.img.d, W - 106, 66);
-    ctx.drawImage(TREES[0], 20, 98);
-    const px = (this.t * .6) % (W + 40) - 20;
-    drawChar('player', px, 164, 's', false, Math.floor(this.t / 8) % 2, Math.floor(this.t / 8) % 2 ? -1 : 0);
+    const hasSave = !!(Save.get('game', null) && Save.get('game', null).day);
+    const count = hasSave ? 3 : 2;
+    if (Input.pressed('up')) { this.pick = (this.pick + count - 1) % count; Sfx.beep(360,.04); }
+    if (Input.pressed('down')) { this.pick = (this.pick + 1) % count; Sfx.beep(400,.04); }
+    if (Input.pressed('b')) { this.settings = true; Sfx.beep(480,.07); return; }
+    if (Input.pressed('a')) {
+      Sfx.beep(520,.1);
+      if (hasSave && this.pick === 0) Scenes.go(Play);
+      else if (hasSave && this.pick === 1) { Save.set('game', null); Save.set('relations', {}); Scenes.go(Play); }
+      else if (!hasSave && this.pick === 0) Scenes.go(Play);
+      else this.settings = true;
+    }
+  },
+  draw() {
+    const oy = Math.max(0, (H - 180) >> 1);
+    ctx.save(); ctx.translate(0, oy);
+    Rc(0, -oy, W, H, '#344b55');
+    ['#526c78','#718b8a','#a4a18a','#d0ad7c','#e6c18a'].forEach((c,i)=>Rc(0,i*23,W,23,c));
+    disc(ctx, W-70, 43, 19, '#fff0bd'); disc(ctx, W-70, 43, 14, '#fff9dc');
+    // Bukit dan siluet Kota Sejahtera.
+    for(let x=0;x<W;x+=2){
+      Rc(x,Math.round(92+Math.sin(x*.035)*8),2,42,'#66836b');
+      Rc(x,Math.round(111+Math.sin(x*.025+1.8)*7),2,30,'#486c5c');
+    }
+    for(let x=8;x<W;x+=42){
+      const h=18+(Math.floor(x/42)%3)*8;
+      Rc(x,125-h,27,h,'#6c5148'); Rc(x+3,128-h,21,h-3,'#d8b77d');
+      Rc(x+7,132-h,5,7,'#f8df9e'); Rc(x+17,132-h,5,7,'#f8df9e');
+      Rc(x+11,125,5,10,'#493b3a');
+    }
+    for(let y=132;y<Math.min(H-oy,180);y+=T) for(let x=0;x<W;x+=T) ctx.drawImage(y>150?TD:TG,x,y);
+    ctx.drawImage(BUILD[0].img.d, Math.max(8,W-112), 76);
+    ctx.drawImage(TREES[1], 8, 103);
+    const px=(this.t*.45)%(W+38)-18;
+    drawChar('player',px,165,'s',false,Math.floor(this.t/9)%2,Math.floor(this.t/9)%2?-1:0);
     leaves();
-    txt('DREAM LIFE', 0, 16, 6, '#fff3d6', true);
-    txt('REVISI TAHAP 1D', 0, 54, 1, '#fff3d6', true);
-    if ((this.t >> 5) & 1) txt('TEKAN A', 0, 68, 2, '#fff3d6', true);
-    const sv = Save.get('game', null);
-    if (sv && sv.day) txt('LANJUT HARI ' + sv.day, 0, H - oy - 8, 1, '#fff3d6', true);
+    // Judul dengan panel dekoratif.
+    const compact=W<390;
+    panel(7,7,W-14,compact?42:48,'#f4dfad');
+    txt('DREAM LIFE',0,compact?16:17,compact?4:5,'#713e38',true,false);
+    txt('KOTA KITA',0,compact?34:40,1,'#fff4d7',true);
+    const hasSave=!!(Save.get('game',null)&&Save.get('game',null).day);
+    const menuW=Math.min(126,Math.max(104,Math.floor(W*.42)));
+    const menuX=W-menuW-9, menuY=compact?65:68;
+    const items=hasSave?['LANJUTKAN','MULAI BARU','PENGATURAN']:['MULAI BARU','PENGATURAN'];
+    panel(menuX-4,menuY-7,menuW+8,items.length*23+17,'#e8d2a1');
+    items.forEach((label,i)=>{
+      const yy=menuY+i*23;
+      panel(menuX,yy,menuW,19,this.pick===i?'#f8edc9':'#c99c6a');
+      if(this.pick===i){Rc(menuX+5,yy+7,4,4,'#c65345');Rc(menuX+menuW-9,yy+7,4,4,'#c65345');}
+      txt(label,menuX+menuW/2,yy+7,1,this.pick===i?'#4a3128':'#fff8df',true,false);
+    });
+    txt('▲ ▼ PILIH   A KONFIRMASI',Math.max(4,Math.floor(W/2)),H-oy-13,1,'#fff3d6',true);
+    if(this.settings){
+      panel(12,Math.max(52,Math.floor((H-oy-96)/2)),W-24,94,'#f4dfad');
+      const sy=Math.max(64,Math.floor((H-oy-96)/2)+13);
+      txt('PENGATURAN',0,sy,2,'#713e38',true,false);
+      txt('WASD / PANAH : GERAK',0,sy+27,1,'#4a3128',true,false);
+      txt('Z / SPASI : INTERAKSI',0,sy+42,1,'#4a3128',true,false);
+      txt('B / X : KEMBALI',0,sy+62,1,'#8a4b3b',true,false);
+    }
     ctx.restore();
   }
 };
